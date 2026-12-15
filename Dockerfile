@@ -44,9 +44,11 @@ RUN pip install --no-cache-dir ".[app,mcp]" \
       --extra-index-url https://download.pytorch.org/whl/cpu ".[lota]"
 
 VOLUME /app/data
-ENV VII_STORAGE_DIR=/app/data \
-    VII_API_HOST=0.0.0.0 \
-    VII_API_PORT=8765
+# NOTE: no VII_API_HOST here on purpose. Baking 0.0.0.0 into the image
+# would trip the "refusing to run unauthenticated" guard for every
+# one-shot CLI command too. The compose api service sets the host plus
+# VII_REQUIRE_AUTH/VII_API_KEYS, which is the only place serving HTTP.
+ENV VII_STORAGE_DIR=/app/data
 
 EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
