@@ -242,7 +242,8 @@ Contract details live in docs/API.md.
 Source lives under src/vii. Major areas: config, domain (typed
 contracts), persistence (SQLAlchemy plus Alembic migrations), meta
 (provider adapter), media (ingestion, guards, ffmpeg, hashing),
-evidence, verification, integrity (forensics, AI, spam), dataset,
+evidence, verification, integrity (forensics, AI, spam),
+lota (local bit-plane screening), dataset,
 reports, api (FastAPI /v1), application (pipeline, worker), checker
 and client (library), tui and cli (terminal), mcp_server (agent
 tools), ui (optional desktop).
