@@ -207,6 +207,26 @@ Available tools: `vii_quick_look`, `vii_check`, `vii_follow_up`,
 Serves FastAPI on 127.0.0.1:8765 with interactive docs at /docs.
 Contract details live in docs/API.md.
 
+## Use it: Docker
+
+```text
+docker build -t vii .
+docker run --rm -v $PWD/data:/app/data -v $PWD/clips:/clips:ro vii \
+  lota /clips/shot.mp4
+docker run --rm -v $PWD/data:/app/data -v $PWD/clips:/clips:ro vii \
+  check /clips/shot.mp4 --quick
+```
+
+The image holds the full app plus the CPU-only LOTA screen
+(`.[app,mcp,lota]`, installed online; the offline wheelhouse has no
+torch build). LOTA weights are not baked in: put them at
+`./data/weights/` once (see docs/LOTA.md) and mount `./data`. With
+compose, `docker compose up -d api` serves the API on port 8765 (set
+`MODEL_API_KEY` and `VII_API_KEYS` first; the server refuses
+unauthenticated non-loopback binds) and
+`docker compose run --rm vii lota /clips/shot.mp4` runs one-shot
+screens. Details live in docker-compose.yml and the Dockerfile header.
+
 ## What a check produces
 
 1. Claims with verdicts plus cited evidence URLs

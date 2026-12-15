@@ -1,0 +1,38 @@
+# VII services. Needs:
+#   - a Meta provider key in MODEL_API_KEY (online analysis only;
+#     LOTA and --quick work without it),
+#   - a caller service key in VII_API_KEYS (the API refuses
+#     unauthenticated non-loopback binds),
+#   - LOTA weights at ./data/weights/LOTA_scaling_patch32.pth
+#     (see scripts/download_lota_weights.py; optional).
+#
+#   MODEL_API_KEY=... VII_API_KEYS=... docker compose up -d api
+#   docker compose run --rm vii lota /clips/shot.mp4
+#   docker compose run --rm vii check /clips/shot.mp4 --quick
+services:
+  vii:
+    build: .
+    image: vii
+    environment:
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      VII_LOTA_WEIGHTS: /app/data/weights/LOTA_scaling_patch32.pth
+    volumes:
+      - ./data:/app/data
+      - ./clips:/clips:ro
+
+  api:
+    build: .
+    image: vii
+    entrypoint: vii-api
+    environment:
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      VII_API_HOST: 0.0.0.0
+      VII_API_PORT: 8765
+      VII_REQUIRE_AUTH: "true"
+      VII_API_KEYS: ${VII_API_KEYS:?Set VII_API_KEYS to a caller service key}
+      VII_LOTA_WEIGHTS: /app/data/weights/LOTA_scaling_patch32.pth
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

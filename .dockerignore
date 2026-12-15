@@ -1,0 +1,16 @@
+.git/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+wheelhouse/
+data/
+*.pth
+*.mp4
+*.mkv
+*.mov
+.env
+Dockerfile
+docker-compose.yml
+.dockerignore

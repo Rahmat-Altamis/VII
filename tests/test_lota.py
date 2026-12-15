@@ -105,6 +105,81 @@ def test_download_weights_rejects_unknown_release(tmp_path):
         download_weights(tmp_path / "x.pth", release="nope")
 
 
+class _FakeResponse:
+    def __init__(self, body: bytes):
+        self._body = body
+        self._read = False
+        self.headers = {}
+
+    def read(self, n: int = -1) -> bytes:
+        if self._read:
+            return b""
+        self._read = True
+        return self._body if n < 0 else self._body[:n]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _FakeOpener:
+    def __init__(self, bodies: list[bytes]):
+        self._bodies = list(bodies)
+
+    def open(self, _url, timeout=None):
+        return _FakeResponse(self._bodies.pop(0))
+
+
+def _patch_opener(monkeypatch, bodies: list[bytes]):
+    import urllib.request
+
+    monkeypatch.setattr(urllib.request, "build_opener",
+                        lambda *a: _FakeOpener(bodies))
+
+
+def test_download_weights_refuses_html_signin_page(tmp_path, monkeypatch):
+    _patch_opener(monkeypatch, [b"<!doctype html><html>sign in</html>"])
+    from vii.lota.weights import download_weights
+
+    dest = tmp_path / "w.pth"
+    with pytest.raises(RuntimeError, match="manually"):
+        download_weights(dest)
+    assert not dest.exists()
+
+
+def test_download_weights_refuses_small_payload(tmp_path, monkeypatch):
+    _patch_opener(monkeypatch, [b"\x89PNG-tiny"])
+    from vii.lota.weights import download_weights
+
+    with pytest.raises(RuntimeError, match="manually"):
+        download_weights(tmp_path / "w.pth")
+
+
+def test_download_weights_confirm_flow_writes_file(tmp_path, monkeypatch):
+    import vii.lota.weights as weights
+
+    monkeypatch.setattr(weights, "MIN_WEIGHT_BYTES", 4)
+    _patch_opener(monkeypatch, [b"page confirm=tok123 here",
+                                b"BIGPAYLOAD"])
+    out = weights.download_weights(tmp_path / "w.pth")
+    assert out.read_bytes() == b"BIGPAYLOAD"
+
+
+def test_download_weights_removes_html_second_response(tmp_path,
+                                                       monkeypatch):
+    import vii.lota.weights as weights
+
+    monkeypatch.setattr(weights, "MIN_WEIGHT_BYTES", 4)
+    _patch_opener(monkeypatch, [b"page confirm=tok123 here",
+                                b"<!doctype html>"])
+    dest = tmp_path / "w.pth"
+    with pytest.raises(RuntimeError, match="manually"):
+        weights.download_weights(dest)
+    assert not dest.exists()
+
+
 # -- detection without torch ------------------------------------------------
 
 class _NoTorch:

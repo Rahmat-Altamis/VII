@@ -30,6 +30,15 @@ RELEASES = {
 }
 DEFAULT_RELEASE = "sd15"
 
+# Real weights are ~94 MB; anything far smaller is an error page.
+MIN_WEIGHT_BYTES = 10_000_000
+
+
+def view_url(release: str) -> str:
+    """Human download page for a release (for manual fallback)."""
+    drive_id = RELEASES[release]["drive_id"]
+    return f"https://drive.google.com/file/d/{drive_id}/view"
+
 
 def resolve_weights(explicit: str | Path | None = None,
                     weights_dir: str | Path | None = None) -> Path | None:
@@ -60,9 +69,28 @@ def _drive_confirm_token(first_body: bytes, headers) -> str | None:
     return None
 
 
+def _looks_like_html(payload: bytes) -> bool:
+    head = payload[:200].lstrip().lower()
+    return head.startswith((b"<htm", b"<!do"))
+
+
+def _blocked_error(release: str) -> RuntimeError:
+    return RuntimeError(
+        "Google Drive refused the automated download (it serves a "
+        "sign-in or virus-scan page instead of the file). Download it "
+        f"manually from {view_url(release)} and place it at "
+        "data/weights/LOTA_scaling_patch32.pth, or point "
+        f"{ENV_VAR} at it.")
+
+
 def download_weights(dest: str | Path, release: str = DEFAULT_RELEASE,
                      timeout_s: int = 600) -> Path:
-    """Download an upstream release to ``dest``. Returns the file path."""
+    """Download an upstream release to ``dest``. Returns the file path.
+
+    Raises RuntimeError with manual-download instructions when Drive
+    answers with a page instead of weights; never leaves a bogus file
+    behind.
+    """
     if release not in RELEASES:
         raise ValueError(f"unknown release {release!r}; "
                          f"expected one of {sorted(RELEASES)}")
@@ -77,12 +105,10 @@ def download_weights(dest: str | Path, release: str = DEFAULT_RELEASE,
         first = resp.read()
         token = _drive_confirm_token(first, resp.headers)
         if token is None:
-            payload, looks_like_file = first, first[:4] != b"<htm"
-            if looks_like_file:
-                dest.write_bytes(payload)
-                return dest
-            raise RuntimeError("Google Drive refused the download "
-                               "(no confirm token and no file payload)")
+            if _looks_like_html(first) or len(first) < MIN_WEIGHT_BYTES:
+                raise _blocked_error(release)
+            dest.write_bytes(first)
+            return dest
         url = base + "&confirm=" + urllib.parse.quote(token)
     with opener.open(url, timeout=timeout_s) as resp:
         with open(dest, "wb") as fh:
@@ -91,8 +117,8 @@ def download_weights(dest: str | Path, release: str = DEFAULT_RELEASE,
                 if not chunk:
                     break
                 fh.write(chunk)
-    if dest.stat().st_size < 10_000_000:
+    head = dest.read_bytes()[:200]
+    if _looks_like_html(head) or dest.stat().st_size < MIN_WEIGHT_BYTES:
         dest.unlink(missing_ok=True)
-        raise RuntimeError("downloaded file is too small; the Google Drive "
-                           "link probably returned an error page")
+        raise _blocked_error(release)
     return dest
