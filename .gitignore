@@ -11,3 +11,6 @@ data/exports/
 video-integrity-intelligence.zip
 .pytest_cache/
 *.egg-info/
+# LOTA upstream weights (~94 MB, fetched via scripts/download_lota_weights.py)
+*.pth
+data/weights/

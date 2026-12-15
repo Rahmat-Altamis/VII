@@ -62,6 +62,14 @@ dev = [
 ]
 desktop = ["PySide6>=6.7", "keyring>=24"]
 mcp = ["mcp>=2.0"]
+# Local LOTA bit-plane screening (CPU or CUDA). Online only like
+# desktop: the torch wheels are too large for the offline wheelhouse,
+# and the ~94 MB upstream weights are fetched separately by
+# scripts/download_lota_weights.py.
+lota = [
+    "torch>=2.0",
+    "numpy>=1.24",
+]
 
 [project.scripts]
 vii = "vii.cli:main"

@@ -32,6 +32,21 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--quick", action="store_true",
                        help="Fast local pre-screen only (seconds, no provider).")
     check.add_argument("--title", default=None)
+    lota = sub.add_parser(
+        "lota",
+        help="Local LOTA AI-generation screen for one image or video.")
+    lota.add_argument("source", help="Local image or video path.")
+    lota.add_argument("--json", action="store_true",
+                      help="Print exactly one JSON object on stdout.")
+    lota.add_argument("--weights", default=None,
+                      help="Path to LOTA .pth weights (default: "
+                           "VII_LOTA_WEIGHTS or data/weights/).")
+    lota.add_argument("--frames", type=int, default=8,
+                      help="Max video frames to score (default: 8).")
+    lota.add_argument("--fps", type=float, default=0.5,
+                      help="Video sampling rate in frames/sec (default: 0.5).")
+    lota.add_argument("--device", default=None,
+                      help="Torch device, e.g. cpu or cuda (default: auto).")
     sub.add_parser("interactive", help="Interactive terminal session (default).")
     sub.add_parser("tui", help="Slash-command terminal UI (/help inside).")
     cred = sub.add_parser(
@@ -165,6 +180,49 @@ def run_check(source: str, *, settings: Settings | None = None,
     return EXIT_OK
 
 
+def run_lota(source: str, *, weights: str | None = None,
+             max_frames: int = 8, fps: float = 0.5,
+             device: str | None = None, as_json: bool = False) -> int:
+    """Local LOTA screen: no provider, exit codes mirror ``check``."""
+    import shutil
+    from pathlib import Path
+
+    from vii.lota.detect import WEIGHTS_HINT, assess_source, is_image_source
+
+    if not Path(source).is_file():
+        return _fail(as_json, EXIT_INPUT, "ValueError",
+                      f"no such file: {source}")
+    if not is_image_source(source) and shutil.which("ffmpeg") is None:
+        return _fail(as_json, EXIT_INPUT, "FFmpegError",
+                      "ffmpeg is not installed; video screening needs it")
+    result = assess_source(source, weights=weights, max_frames=max_frames,
+                           fps=fps, device=device)
+    if as_json:
+        print(json.dumps(result, default=str))
+    elif result.get("status") in ("success", "partial"):
+        if result.get("frames_judged", 0) > 1 or "aggregate" in result:
+            agg = result.get("aggregate", {})
+            print(f"LOTA video screen: {result['frames_judged']} frames, "
+                  f"mean AI {result['ai_probability']}, "
+                  f"AI-voting share {agg.get('fraction_ai')}")
+            for f in result.get("frames", []):
+                if f.get("ok"):
+                    print(f"  t={f.get('timestamp_s')}s {f['frame']}: "
+                          f"AI {f['ai_probability']} ({f['vote']})")
+                else:
+                    print(f"  {f['frame']}: FAILED ({f.get('error')})")
+        else:
+            print(f"LOTA image screen: AI {result['ai_probability']} "
+                  f"({result['vote']}); P(REAL) "
+                  f"{result['real_probability']}")
+        print(f"weights: {result.get('weights')}")
+    else:
+        print(f"LOTA unavailable: {result.get('note', WEIGHTS_HINT)}",
+              file=sys.stderr)
+        return EXIT_CONFIG
+    return EXIT_OK
+
+
 def _fail(as_json: bool, code: int, error: str, message: str) -> int:
     if as_json:
         print(json.dumps({"ok": False, "error": error, "message": message}))
@@ -250,6 +308,10 @@ def main(argv: list[str] | None = None, *,
             return 0
         return run_check(args.source, settings=settings, demo=args.demo,
                          title=args.title, as_json=args.json)
+    if args.command == "lota":
+        return run_lota(args.source, weights=args.weights,
+                        max_frames=args.frames, fps=args.fps,
+                        device=args.device, as_json=args.json)
     if args.command == "credentials":
         return run_credentials(args.cred_command, settings=settings)
     if args.command == "tui":

@@ -119,6 +119,24 @@ the TUI in words, it answers and suggests the command.
 
 Exit codes: 0 success, 2 bad input, 3 key missing, 4 provider failure.
 
+## Use it: LOTA screen (local, offline)
+
+A bit-plane AI-generation screen adapted from
+[LOTA](https://github.com/hongsong-wang/LOTA) (Wang et al., ICCV
+2025), extended to video. No provider key, no network:
+
+```text
+pip install -e ".[lota]"
+python scripts/download_lota_weights.py
+.venv/bin/vii lota <image-or-video>
+.venv/bin/vii lota <video> --json > lota.json
+```
+
+`vii check --quick` runs it automatically when torch and weights are
+present. One honest caveat: recompression erases LOTA's low-bit
+signal, so lossy video frames vote REAL even when AI-made; details,
+setup, and the paper citation live in docs/LOTA.md.
+
 ## Credentials
 
 Two secret kinds exist. Keep them apart:
@@ -216,6 +234,8 @@ Contract details live in docs/API.md.
 4. docs/DATASET.md: CSV schema and evaluation workflow
 5. docs/DEVELOPMENT.md: setup, testing, linting, migrations
 6. docs/SECURITY.md: auth, isolation, SSRF and upload boundaries
+7. docs/LOTA.md: bit-plane screening, video extension, citation
+8. THIRD_PARTY_NOTICES.md: adapted third-party code and licenses
 
 ## Layout
 

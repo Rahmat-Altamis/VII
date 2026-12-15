@@ -131,12 +131,17 @@ def thumbnail(src: str | Path, dst: str | Path, at_s: float = 1.0,
 
 
 def sample_frames(src: str | Path, out_dir: str | Path, fps: float = 0.2,
-                  max_frames: int = 12, ffmpeg_bin: str = "ffmpeg") -> list[Path]:
+                  max_frames: int = 12, ffmpeg_bin: str = "ffmpeg",
+                  fmt: str = "jpg") -> list[Path]:
+    """Sample frames as JPEG (default) or PNG (lossless, for pixel-level
+    screens such as LOTA whose signal JPEG would damage)."""
+    if fmt not in ("jpg", "png"):
+        raise FFmpegError(f"unsupported frame format: {fmt!r}")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     p = _run([ffmpeg_bin, "-y", "-v", "error", "-i", str(src),
               "-vf", f"fps={fps}", "-frames:v", str(max_frames),
-              str(out / "frame_%03d.jpg")])
+              str(out / f"frame_%03d.{fmt}")])
     if p.returncode != 0:
         raise FFmpegError(f"frame sampling failed: {p.stderr[:300]}")
-    return sorted(out.glob("frame_*.jpg"))
+    return sorted(out.glob(f"frame_*.{fmt}"))

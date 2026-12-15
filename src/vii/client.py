@@ -230,6 +230,7 @@ class VII:
             forensic = self.assess_forensics(path, frames or None,
                                              audio_path=audio)
             orig = self.assess_originality(path, sample_frames=frames or None)
+            lota = self._assess_lota(path, frames, tmpdir)
         finally:
             import shutil as _shutil
 
@@ -254,10 +255,51 @@ class VII:
                 "notes": orig.notes,
             },
             "filename_markers": markers,
+            "lota": lota,
             "elapsed_s": round(_time.monotonic() - started, 2),
             "note": ("Local pre-screen only: fast signals, no provider "
                      "analysis. Full results follow from the pipeline."),
         }
+
+    def _assess_lota(self, path: str | Path, frames: list,
+                     tmpdir: str) -> dict:
+        """LOTA bit-plane screen over fresh PNG frames, best effort.
+
+        Samples its own lossless frames instead of reusing the
+        pre-screen JPEGs: LOTA reads low-bit structure that JPEG
+        re-encoding damages. Runs only when PyTorch and weights are
+        both present; anything else reports ``unavailable`` without
+        slowing the pre-screen. Failures are recorded, never raised.
+        """
+        try:
+            from vii.lota.detect import WEIGHTS_HINT, assess_frames, torch_available
+            from vii.lota.weights import resolve_weights
+            from vii.media.ffmpeg import sample_frames as _sample
+        except ImportError as e:
+            return {"status": "unavailable", "ai_probability": None,
+                    "frames_judged": 0,
+                    "note": f"LOTA screen skipped (missing dependency: {e})"}
+        if not frames:
+            return {"status": "unavailable", "ai_probability": None,
+                    "frames_judged": 0, "note": "no frames were sampled"}
+        if not torch_available() or resolve_weights() is None:
+            return {"status": "unavailable", "ai_probability": None,
+                    "frames_judged": 0,
+                    "note": ("LOTA screen skipped (needs the 'lota' extra "
+                             f"plus weights: {WEIGHTS_HINT})")}
+        try:
+            fps = 0.5
+            png_frames = _sample(path, str(Path(tmpdir) / "lota"),
+                                 fps=fps, max_frames=8,
+                                 ffmpeg_bin=self.settings.ffmpeg_bin,
+                                 fmt="png")
+            stamps = [round(i / fps, 2) for i in range(len(png_frames))]
+            return assess_frames([str(f) for f in png_frames],
+                                 timestamps=stamps)
+        except Exception as e:  # never break quick_look over LOTA
+            return {"status": "failed", "ai_probability": None,
+                    "frames_judged": 0,
+                    "note": f"LOTA screen failed: {type(e).__name__}: {e}"}
 
     # -- provider-backed analysis ------------------------------------------
 
