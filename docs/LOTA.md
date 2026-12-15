@@ -86,13 +86,18 @@ Measured during integration (AI images that score AI 1.0 as PNG):
 | H.264, even CRF 0 with YUV420 | REAL 1.0 |
 | Bit-preserving video (PNG codec) | AI 1.0 |
 
-In practice, nearly all video in the wild is H.264/H.265/VP9, so LOTA
-on video frames systematically under-detects AI content. VII samples
-PNG (never JPEG) to avoid adding damage, but it cannot undo the
-codec's. Treat video results as weak screening evidence: an AI vote on
-a lossy video is informative, a REAL vote on one says little. The
-image path keeps the full upstream accuracy (98.9% on GenImage stills
-as reported by the authors; 50/50 on VII's local AI-art sample).
+In practice, nearly all video in the wild is H.264/H.265/VP9, so
+VII guards the output instead of trusting it. Every result carries
+`signal_quality` (`"full"` for lossless PNG/BMP stills and lossless
+video codecs such as PNG, FFV1, or rawvideo; `"degraded"` for
+JPEG/WebP/GIF, lossy codecs, and anything unprobed) plus a guarded
+`verdict`: on degraded signals a REAL-leaning result becomes
+`"inconclusive"` instead of `"real"`, while an AI vote stays
+informative. The raw classifier `vote` is still reported for
+transparency. VII also samples PNG (never JPEG) to avoid adding
+damage, but it cannot undo the codec's. The lossless image path keeps
+the full upstream accuracy (98.9% on GenImage stills as reported by
+the authors; 50/50 on VII's local AI-art sample).
 
 ## Files
 

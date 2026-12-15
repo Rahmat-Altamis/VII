@@ -134,8 +134,9 @@ python scripts/download_lota_weights.py
 
 `vii check --quick` runs it automatically when torch and weights are
 present. One honest caveat: recompression erases LOTA's low-bit
-signal, so lossy video frames vote REAL even when AI-made; details,
-setup, and the paper citation live in docs/LOTA.md.
+signal, so lossy inputs are flagged `degraded` and their REAL votes
+downgraded to `inconclusive`; details, setup, and the paper citation
+live in docs/LOTA.md.
 
 ## Credentials
 

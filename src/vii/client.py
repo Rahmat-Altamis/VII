@@ -272,7 +272,12 @@ class VII:
         slowing the pre-screen. Failures are recorded, never raised.
         """
         try:
-            from vii.lota.detect import WEIGHTS_HINT, assess_frames, torch_available
+            from vii.lota.detect import (
+                WEIGHTS_HINT,
+                assess_frames,
+                torch_available,
+                video_signal_quality,
+            )
             from vii.lota.weights import resolve_weights
             from vii.media.ffmpeg import sample_frames as _sample
         except ImportError as e:
@@ -295,7 +300,8 @@ class VII:
                                  fmt="png")
             stamps = [round(i / fps, 2) for i in range(len(png_frames))]
             return assess_frames([str(f) for f in png_frames],
-                                 timestamps=stamps)
+                                 timestamps=stamps,
+                                 signal_quality=video_signal_quality(path))
         except Exception as e:  # never break quick_look over LOTA
             return {"status": "failed", "ai_probability": None,
                     "frames_judged": 0,

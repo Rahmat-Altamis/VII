@@ -200,11 +200,15 @@ def run_lota(source: str, *, weights: str | None = None,
     if as_json:
         print(json.dumps(result, default=str))
     elif result.get("status") in ("success", "partial"):
+        if result.get("signal_quality") == "degraded":
+            print("WARNING: lossy input, low-bit signal degraded; "
+                  "a REAL vote here is inconclusive, not proof of real.")
         if result.get("frames_judged", 0) > 1 or "aggregate" in result:
             agg = result.get("aggregate", {})
             print(f"LOTA video screen: {result['frames_judged']} frames, "
                   f"mean AI {result['ai_probability']}, "
-                  f"AI-voting share {agg.get('fraction_ai')}")
+                  f"AI-voting share {agg.get('fraction_ai')}, "
+                  f"verdict {result.get('verdict')}")
             for f in result.get("frames", []):
                 if f.get("ok"):
                     print(f"  t={f.get('timestamp_s')}s {f['frame']}: "
@@ -213,7 +217,8 @@ def run_lota(source: str, *, weights: str | None = None,
                     print(f"  {f['frame']}: FAILED ({f.get('error')})")
         else:
             print(f"LOTA image screen: AI {result['ai_probability']} "
-                  f"({result['vote']}); P(REAL) "
+                  f"(vote {result['vote']}, verdict "
+                  f"{result.get('verdict')}); P(REAL) "
                   f"{result['real_probability']}")
         print(f"weights: {result.get('weights')}")
     else:

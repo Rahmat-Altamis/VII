@@ -289,7 +289,7 @@ def _stub_classifier(monkeypatch, real_probs, tmp_path):
     monkeypatch.setattr(detect, "torch_available", lambda: True)
     monkeypatch.setattr(detect, "resolve_weights", lambda w=None: weights)
     monkeypatch.setattr(detect, "_load_net",
-                        lambda w: (_FakeNet(), weights))
+                        lambda w, device=None: (_FakeNet(), weights))
     monkeypatch.setitem(sys.modules, "torch", _FakeTorch(real_probs))
 
 
@@ -338,6 +338,105 @@ def test_assess_frames_failed_when_no_frame_scores(tmp_path, monkeypatch):
     out = assess_frames([str(tmp_path / "missing.jpg")])
     assert out["status"] == "failed"
     assert out["ai_probability"] is None
+
+
+# -- signal-quality guard ----------------------------------------------------
+
+def test_image_signal_quality_by_extension():
+    from vii.lota.detect import image_signal_quality
+
+    assert image_signal_quality("a.png") == "full"
+    assert image_signal_quality("a.bmp") == "full"
+    assert image_signal_quality("a.jpg") == "degraded"
+    assert image_signal_quality("a.JPEG") == "degraded"
+    assert image_signal_quality("a.webp") == "degraded"
+    assert image_signal_quality("a.gif") == "degraded"
+
+
+def test_video_signal_quality_by_codec(monkeypatch):
+    import vii.media.ffmpeg as ffmpeg
+    from vii.lota.detect import video_signal_quality
+
+    def fake_probe(codec):
+        def _probe(_path):
+            return {"streams": [{"codec_type": "video",
+                                 "codec_name": codec}]}
+        return _probe
+
+    monkeypatch.setattr(ffmpeg, "probe", fake_probe("h264"))
+    assert video_signal_quality("x.mp4") == "degraded"
+    monkeypatch.setattr(ffmpeg, "probe", fake_probe("png"))
+    assert video_signal_quality("x.mkv") == "full"
+    monkeypatch.setattr(ffmpeg, "probe", fake_probe("ffv1"))
+    assert video_signal_quality("x.mkv") == "full"
+
+    def _boom(_path):
+        raise ffmpeg.FFmpegError("nope")
+
+    monkeypatch.setattr(ffmpeg, "probe", _boom)
+    assert video_signal_quality("x.mp4") == "degraded"
+
+
+def test_assess_frames_degraded_real_votes_are_inconclusive(tmp_path,
+                                                            monkeypatch):
+    _stub_classifier(monkeypatch, [0.9, 0.95], tmp_path)
+    from vii.lota.detect import assess_frames
+
+    frames = []
+    for i in range(2):
+        fp = tmp_path / f"frame_{i:03d}.jpg"
+        _write_frame(fp, 10 + i)
+        frames.append(str(fp))
+    out = assess_frames(frames, signal_quality="degraded")
+    assert [f["vote"] for f in out["frames"]] == ["real", "real"]
+    assert out["verdict"] == "inconclusive"
+    assert out["signal_quality"] == "degraded"
+    assert "inconclusive" in out["note"]
+
+
+def test_assess_frames_degraded_ai_majority_stays_ai(tmp_path,
+                                                     monkeypatch):
+    _stub_classifier(monkeypatch, [0.1, 0.2, 0.9], tmp_path)
+    from vii.lota.detect import assess_frames
+
+    frames = []
+    for i in range(3):
+        fp = tmp_path / f"frame_{i:03d}.jpg"
+        _write_frame(fp, 10 + i)
+        frames.append(str(fp))
+    out = assess_frames(frames, signal_quality="degraded")
+    assert out["verdict"] == "ai"
+
+
+def test_assess_frames_full_signal_verdict_matches_votes(tmp_path,
+                                                         monkeypatch):
+    _stub_classifier(monkeypatch, [0.9, 0.95], tmp_path)
+    from vii.lota.detect import assess_frames
+
+    frames = []
+    for i in range(2):
+        fp = tmp_path / f"frame_{i:03d}.png"
+        _write_frame(fp, 10 + i)
+        frames.append(str(fp))
+    out = assess_frames(frames, signal_quality="full")
+    assert out["verdict"] == "real"
+    assert out["signal_quality"] == "full"
+
+
+def test_cli_lota_degraded_jpg_reports_inconclusive(tmp_path, monkeypatch,
+                                                    capsys):
+    import json
+
+    _stub_classifier(monkeypatch, [0.99], tmp_path)
+    from vii.cli import main
+
+    img = tmp_path / "s.jpg"
+    _write_frame(img, 10)
+    assert main(["lota", str(img), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["vote"] == "real"
+    assert payload["signal_quality"] == "degraded"
+    assert payload["verdict"] == "inconclusive"
 
 
 # -- CLI --------------------------------------------------------------------
